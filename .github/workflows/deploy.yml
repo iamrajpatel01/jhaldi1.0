@@ -48,30 +48,29 @@ jobs:
       - name: Build Docker Image (Verify Compilation)
         run: docker build -t nepalmart-backend:latest .
 
-  # JOB 2: Deployment (Disabled until you add your live server secrets)
-  # To enable this later, just uncomment this entire block!
-  # deploy:
-  #   needs: build-and-test # Requires the tests to pass first!
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Deploy to Server via SSH
-  #       uses: appleboy/ssh-action@v1.0.3
-  #       with:
-  #         host: ${{ secrets.SERVER_IP }}
-  #         username: ${{ secrets.SERVER_USER }}
-  #         key: ${{ secrets.SSH_PRIVATE_KEY }}
-  #         script: |
-  #           docker stop nepalmart-api || true
-  #           docker rm nepalmart-api || true
-  #           docker run -d \
-  #             --name nepalmart-api \
-  #             --restart always \
-  #             -p 3000:3000 \
-  #             -e DATABASE_URL="${{ secrets.PROD_DATABASE_URL }}" \
-  #             -e JWT_SECRET="${{ secrets.PROD_JWT_SECRET }}" \
-  #             -e R2_ENDPOINT="${{ secrets.R2_ENDPOINT }}" \
-  #             -e R2_ACCESS_KEY_ID="${{ secrets.R2_ACCESS_KEY_ID }}" \
-  #             -e R2_SECRET_ACCESS_KEY="${{ secrets.R2_SECRET_ACCESS_KEY }}" \
-  #             -e R2_BUCKET_NAME="${{ secrets.R2_BUCKET_NAME }}" \
-  #             -e R2_PUBLIC_CUSTOM_DOMAIN="${{ secrets.R2_PUBLIC_CUSTOM_DOMAIN }}" \
-  #             nepalmart-backend:latest
+  # JOB 2: Deployment
+  deploy:
+    needs: build-and-test # Requires the tests to pass first!
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to Server via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            docker stop nepalmart-api || true
+            docker rm nepalmart-api || true
+            docker run -d \
+              --name nepalmart-api \
+              --restart always \
+              -p 3000:3000 \
+              -e DATABASE_URL="${{ secrets.PROD_DATABASE_URL }}" \
+              -e JWT_SECRET="${{ secrets.PROD_JWT_SECRET }}" \
+              -e R2_ENDPOINT="${{ secrets.R2_ENDPOINT }}" \
+              -e R2_ACCESS_KEY_ID="${{ secrets.R2_ACCESS_KEY_ID }}" \
+              -e R2_SECRET_ACCESS_KEY="${{ secrets.R2_SECRET_ACCESS_KEY }}" \
+              -e R2_BUCKET_NAME="${{ secrets.R2_BUCKET_NAME }}" \
+              -e R2_PUBLIC_CUSTOM_DOMAIN="${{ secrets.R2_PUBLIC_CUSTOM_DOMAIN }}" \
+              nepalmart-backend:latest
