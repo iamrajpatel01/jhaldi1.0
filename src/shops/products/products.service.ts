@@ -1,10 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { StorageService } from '../../storage/storage.service';
 import { CreateProductDto } from './dto/create-product.dto';
 
 @Injectable()
 export class ProductsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly storageService: StorageService,
+  ) {}
 
   async create(dto: CreateProductDto) {
     // Ensure the target shop exists first
@@ -56,7 +60,23 @@ export class ProductsService {
   }
 
   async remove(id: string) {
-    await this.findOne(id); // throws if not found
-    return this.prisma.product.delete({ where: { id } });
+    // 1. Find the product first to check if it has a photoUrl
+    const product = await this.prisma.product.findUnique({
+      where: { id },
+    });
+
+    if (!product) {
+      throw new NotFoundException(`Product with ID ${id} not found`);
+    }
+
+    // 2. If it has an image stored in R2, delete it immediately
+    if (product.photoUrl) {
+      await this.storageService.deleteFileByUrl(product.photoUrl);
+    }
+
+    // 3. Delete the product from the Neon PostgreSQL database
+    return this.prisma.product.delete({
+      where: { id },
+    });
   }
 }

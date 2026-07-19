@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 @Injectable()
@@ -35,5 +35,28 @@ export class StorageService {
     const publicUrl = `${process.env.R2_PUBLIC_CUSTOM_DOMAIN}/${key}`;
 
     return { uploadUrl, publicUrl };
+  }
+
+  // Deletes an object from R2 given its public URL
+  async deleteFileByUrl(publicUrl: string): Promise<void> {
+    if (!publicUrl) return;
+
+    try {
+      // Extract the key (e.g., "products/12345-image.jpg") from the full public URL
+      const urlParts = publicUrl.split(`${process.env.R2_PUBLIC_CUSTOM_DOMAIN}/`);
+      if (urlParts.length < 2) return;
+      
+      const key = urlParts[1];
+
+      const command = new DeleteObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+      });
+
+      await this.s3Client.send(command);
+    } catch (error) {
+      // Log the error but don't crash the product deletion process if cloud storage fails
+      console.error('Failed to delete image from Cloudflare R2:', error);
+    }
   }
 }
