@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ShopsService } from './shops.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { NearbyShopsDto } from './dto/nearby-shops.dto';
 
@@ -8,6 +10,7 @@ import { NearbyShopsDto } from './dto/nearby-shops.dto';
 export class ShopsController {
   constructor(private readonly shopsService: ShopsService) {}
 
+  @UseGuards(JwtAuthGuard)
   @Post()
   create(@Body() dto: CreateShopDto) {
     return this.shopsService.create(dto);
@@ -29,10 +32,10 @@ export class ShopsController {
     return this.shopsService.findOne(id);
   }
 
-  // Admin-only (add auth guard here later):
-  // Activate a shop so it appears in GET /shops/nearby results.
+  // Admin-only: Activate a shop so it appears in GET /shops/nearby results.
   // Example: PATCH /shops/:id/status  body: {"status":"ACTIVE"}
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Patch(':id/status')
   updateStatus(
     @Param('id') id: string,

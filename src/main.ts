@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -9,6 +10,7 @@ async function bootstrap() {
   // Strips unknown fields and coerces query-string numbers/booleans —
   // one line that quietly prevents a whole category of bad-input bugs.
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalFilters(new GlobalExceptionFilter());
   // 1. Strict CORS Policy
   app.enableCors({
     origin: ['https://nepalmart.com', 'https://admin.nepalmart.com', 'http://localhost:3000'],

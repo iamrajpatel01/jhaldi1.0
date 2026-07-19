@@ -8,6 +8,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
+  @UseGuards(JwtAuthGuard)
   @Post()
   async create(@Body() createOrderDto: CreateOrderDto) {
     return this.ordersService.create(createOrderDto);
@@ -22,12 +23,13 @@ export class OrdersController {
     return this.ordersService.updateStatus(id, updateOrderStatusDto);
   }
 
-  // Must be defined before ':id' so 'customer' isn't treated as an order UUID
+  @UseGuards(JwtAuthGuard)
   @Get('customer/:customerId')
   async findByCustomer(@Param('customerId') customerId: string) {
     return this.ordersService.findByCustomer(customerId);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.ordersService.findOne(id);

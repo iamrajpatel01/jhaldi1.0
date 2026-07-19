@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsArray, ValidateNested, IsNumber, Min } from 'class-validator';
+import { IsString, IsNotEmpty, IsArray, ValidateNested, IsNumber, Min, IsEnum, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class OrderItemDto {
@@ -20,8 +20,7 @@ export class CreateOrderDto {
   @IsNotEmpty()
   shopId: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsEnum(['CASH', 'ESEWA', 'KHALTI'], { message: 'paymentMethod must be CASH, ESEWA, or KHALTI' })
   paymentMethod: string;
 
   @IsArray()
