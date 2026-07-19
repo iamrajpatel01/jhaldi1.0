@@ -69,4 +69,9 @@ jobs:
   #             -p 3000:3000 \
   #             -e DATABASE_URL="${{ secrets.PROD_DATABASE_URL }}" \
   #             -e JWT_SECRET="${{ secrets.PROD_JWT_SECRET }}" \
+  #             -e R2_ENDPOINT="${{ secrets.R2_ENDPOINT }}" \
+  #             -e R2_ACCESS_KEY_ID="${{ secrets.R2_ACCESS_KEY_ID }}" \
+  #             -e R2_SECRET_ACCESS_KEY="${{ secrets.R2_SECRET_ACCESS_KEY }}" \
+  #             -e R2_BUCKET_NAME="${{ secrets.R2_BUCKET_NAME }}" \
+  #             -e R2_PUBLIC_CUSTOM_DOMAIN="${{ secrets.R2_PUBLIC_CUSTOM_DOMAIN }}" \
   #             nepalmart-backend:latest
