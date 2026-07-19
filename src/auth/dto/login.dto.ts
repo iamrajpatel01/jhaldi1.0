@@ -1,10 +1,10 @@
 import { IsEnum, IsNotEmpty, IsString } from 'class-validator';
 
 export enum UserRole {
-  CUSTOMER = 'customer',
-  SHOP_OWNER = 'shop_owner',
-  RIDER = 'rider',
-  ADMIN = 'admin',
+  CUSTOMER = 'CUSTOMER',
+  SHOP_OWNER = 'SHOP_OWNER',
+  RIDER = 'RIDER',
+  ADMIN = 'ADMIN',
 }
 
 export class LoginDto {

@@ -13,41 +13,45 @@ export class AuthService {
   async login(dto: LoginDto) {
     let actorId: string;
     let name: string;
+    let verifiedRole: string;
 
-    // Look up the actor by phone in the correct table based on their role
-    if (dto.role === UserRole.CUSTOMER) {
-      const user = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
-      if (!user) throw new UnauthorizedException('No customer found with this phone number');
-      actorId = user.id;
-      name = user.name;
-
-    } else if (dto.role === UserRole.RIDER) {
+    if (dto.role === UserRole.RIDER) {
+      // Riders live in their own table — look up by phone directly
       const rider = await this.prisma.rider.findUnique({ where: { phone: dto.phone } });
       if (!rider) throw new UnauthorizedException('No rider found with this phone number');
       actorId = rider.id;
       name = rider.name;
-
-    } else if (dto.role === UserRole.SHOP_OWNER || dto.role === UserRole.ADMIN) {
-      // For now, shop owners and admins also use the user table.
-      // In a real system, you'd have a separate staff/admin table.
-      const user = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
-      if (!user) throw new UnauthorizedException('No account found with this phone number');
-      actorId = user.id;
-      name = user.name;
+      verifiedRole = UserRole.RIDER;
 
     } else {
-      throw new UnauthorizedException('Invalid role');
+      // CUSTOMER, SHOP_OWNER, ADMIN all live in the users table.
+      // The role is stored in the DB — we verify the claimed role matches.
+      const user = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
+
+      if (!user) {
+        throw new UnauthorizedException('No account found with this phone number');
+      }
+
+      // 🔐 This is the critical check: compare DB role vs. claimed role.
+      // A CUSTOMER cannot claim to be an ADMIN — the DB role wins.
+      if (user.role !== dto.role) {
+        throw new UnauthorizedException('Your account does not have the requested role');
+      }
+
+      actorId = user.id;
+      name = user.name;
+      verifiedRole = user.role;
     }
 
-    // Sign the JWT — sub is the actor's UUID, role gates their permissions
-    const payload = { sub: actorId, phone: dto.phone, role: dto.role };
+    // Sign the JWT with the DB-verified role — sub is the actor's UUID
+    const payload = { sub: actorId, phone: dto.phone, role: verifiedRole };
     const accessToken = this.jwtService.sign(payload);
 
     return {
       accessToken,
       userId: actorId,
       name,
-      role: dto.role,
+      role: verifiedRole,
       expiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
     };
   }
