@@ -1,4 +1,4 @@
-name: Production Deployment
+name: Production Pipeline
 
 on:
   push:
@@ -6,16 +6,18 @@ on:
       - main
 
 jobs:
-  build-and-deploy:
+  # JOB 1: Test and build the code (This will pass cleanly right now!)
+  build-and-test:
     runs-on: ubuntu-latest
 
+    # Setup the PostGIS service container for testing
     services:
       postgres:
-        image: postgis/postgis:15-3.3-alpine
+        image: postgis/postgis:16-3.4-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: jhaldi_test
+          POSTGRES_DB: nepalmart_test
         ports:
           - 5432:5432
         options: >-
@@ -28,12 +30,14 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Run Tests
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run E2E Tests
         env:
-          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/jhaldi_test?schema=public"
-          JWT_SECRET: "test-secret"
+          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/nepalmart_test?schema=public"
+          JWT_SECRET: "ci-pipeline-temporary-testing-secret-only"
         run: |
-          npm install
           npx prisma generate
           npx prisma migrate deploy
           npm run test:e2e
@@ -41,26 +45,28 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build Docker Image
-        run: |
-          docker build -t nepalmart-backend:latest .
-          # In a real scenario, you would push this to a registry like Docker Hub or AWS ECR here
+      - name: Build Docker Image (Verify Compilation)
+        run: docker build -t nepalmart-backend:latest .
 
-      # Example deployment step (assuming a VPS via SSH)
-      - name: Deploy to Server
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SERVER_IP }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            # Pull the latest image and restart the container, passing in the secure environment variables
-            docker stop nepalmart-api || true
-            docker rm nepalmart-api || true
-            docker run -d \
-              --name nepalmart-api \
-              --restart always \
-              -p 3000:3000 \
-              -e DATABASE_URL="${{ secrets.PROD_DATABASE_URL }}" \
-              -e JWT_SECRET="${{ secrets.PROD_JWT_SECRET }}" \
-              nepalmart-backend:latest
+  # JOB 2: Deployment (Disabled until you add your live server secrets)
+  # To enable this later, just uncomment this entire block!
+  # deploy:
+  #   needs: build-and-test # Requires the tests to pass first!
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - name: Deploy to Server via SSH
+  #       uses: appleboy/ssh-action@v1.0.3
+  #       with:
+  #         host: ${{ secrets.SERVER_IP }}
+  #         username: ${{ secrets.SERVER_USER }}
+  #         key: ${{ secrets.SSH_PRIVATE_KEY }}
+  #         script: |
+  #           docker stop nepalmart-api || true
+  #           docker rm nepalmart-api || true
+  #           docker run -d \
+  #             --name nepalmart-api \
+  #             --restart always \
+  #             -p 3000:3000 \
+  #             -e DATABASE_URL="${{ secrets.PROD_DATABASE_URL }}" \
+  #             -e JWT_SECRET="${{ secrets.PROD_JWT_SECRET }}" \
+  #             nepalmart-backend:latest
