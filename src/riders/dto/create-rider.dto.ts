@@ -1,4 +1,4 @@
-import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 import { RiderStatus } from '@prisma/client';
 
 export class CreateRiderDto {
@@ -9,6 +9,7 @@ export class CreateRiderDto {
 
   @IsString()
   @IsNotEmpty()
+  @Matches(/^(\+977)?9[678]\d{8}$/, { message: 'phone must be a valid Nepali mobile number' })
   phone: string;
 
   @IsString()

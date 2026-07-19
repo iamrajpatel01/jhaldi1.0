@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { RidersService } from './riders.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { UpdateLocationDto } from './dto/update-location.dto';
 import { CreateRiderDto } from './dto/create-rider.dto';
 
@@ -8,6 +10,9 @@ import { CreateRiderDto } from './dto/create-rider.dto';
 export class RidersController {
   constructor(private readonly ridersService: RidersService) {}
 
+  // Admin-only: Rider accounts are created by admins, not by self-registration
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Post()
   async create(@Body() createRiderDto: CreateRiderDto) {
     return this.ridersService.create(createRiderDto);
@@ -27,6 +32,8 @@ export class RidersController {
     );
   }
 
+  // JWT required: riders ping their own live GPS coordinates
+  @UseGuards(JwtAuthGuard)
   @Patch(':id/location')
   async updateLocation(
     @Param('id') id: string,

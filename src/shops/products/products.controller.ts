@@ -9,6 +9,8 @@ import { CreateProductDto } from './dto/create-product.dto';
 export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'SHOP_OWNER')
   @Post()
   create(@Param('shopId', ParseUUIDPipe) shopId: string, @Body() dto: CreateProductDto) {
     return this.productsService.create({ ...dto, shopId });

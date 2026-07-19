@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsEnum, IsOptional } from 'class-validator';
+import { IsString, IsNotEmpty, IsEnum, IsOptional, Matches } from 'class-validator';
 import { UserRole } from '@prisma/client';
 
 // Re-export so it can be referenced elsewhere
@@ -11,6 +11,7 @@ export class CreateUserDto {
 
   @IsString()
   @IsNotEmpty()
+  @Matches(/^(\+977)?9[678]\d{8}$/, { message: 'phone must be a valid Nepali mobile number' })
   phone: string;
 
   @IsOptional()
