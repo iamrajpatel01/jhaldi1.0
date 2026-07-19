@@ -1,0 +1,150 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum ShopStatus {
+  PENDING
+  ACTIVE
+  TEMPORARILY_CLOSED
+  SUSPENDED
+}
+
+enum RiderStatus {
+  OFFLINE
+  AVAILABLE
+  ON_DELIVERY
+}
+
+enum OrderStatus {
+  PLACED
+  CONFIRMED
+  PREPARING
+  READY
+  RIDER_ASSIGNED
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @db.VarChar(100)
+  phone     String    @unique @db.VarChar(15)
+  createdAt DateTime  @default(now()) @map("created_at")
+  addresses Address[]
+  orders    Order[]
+
+  @@map("users")
+}
+
+model Address {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid @map("user_id")
+  label        String   @db.VarChar(30)
+  lat          Float
+  lng          Float
+  landmarkText String?  @db.VarChar(255) @map("landmark_text")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("addresses")
+}
+
+model Shop {
+  id             String     @id @default(uuid()) @db.Uuid
+  name           String     @db.VarChar(150)
+  category       String     @db.VarChar(50)
+  lat            Float
+  lng            Float
+  ownerPhone     String     @db.VarChar(15) @map("owner_phone")
+  commissionRate Float      @default(0.10) @map("commission_rate")
+  status         ShopStatus @default(PENDING)
+  createdAt      DateTime   @default(now()) @map("created_at")
+  products       Product[]
+  orders         Order[]
+
+  @@map("shops")
+}
+
+model Product {
+  id         String      @id @default(uuid()) @db.Uuid
+  shopId     String      @db.Uuid @map("shop_id")
+  name       String      @db.VarChar(150)
+  category   String      @db.VarChar(50)
+  price      Float
+  inStock    Boolean     @default(true) @map("in_stock")
+  photoUrl   String?     @db.VarChar(512) @map("photo_url")
+  shop       Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([shopId])
+  @@map("products")
+}
+
+model Rider {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String      @db.VarChar(100)
+  phone       String      @unique @db.VarChar(15)
+  vehicleType String      @db.VarChar(30) @map("vehicle_type")
+  status      RiderStatus @default(OFFLINE)
+  currentLat  Float?      @map("current_lat")
+  currentLng  Float?      @map("current_lng")
+  orders      Order[]
+
+  @@map("riders")
+}
+
+model Order {
+  id               String      @id @default(uuid()) @db.Uuid
+  customerId       String      @db.Uuid @map("customer_id")
+  shopId           String      @db.Uuid @map("shop_id")
+  riderId          String?     @db.Uuid @map("rider_id")
+  status           OrderStatus @default(PLACED)
+  paymentMethod    String      @db.VarChar(20) @map("payment_method")
+  subtotal         Float
+  deliveryFee      Float       @map("delivery_fee")
+  commissionAmount Float       @map("commission_amount")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  deliveredAt      DateTime?   @map("delivered_at")
+  customer         User        @relation(fields: [customerId], references: [id])
+  shop             Shop        @relation(fields: [shopId], references: [id])
+  rider            Rider?      @relation(fields: [riderId], references: [id])
+  items            OrderItem[]
+  transaction      Transaction?
+
+  @@index([shopId])
+  @@index([customerId])
+  @@index([riderId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  orderId      String  @db.Uuid @map("order_id")
+  productId    String  @db.Uuid @map("product_id")
+  qty          Int
+  priceAtOrder Float   @map("price_at_order")
+  order        Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product      Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model Transaction {
+  id         String   @id @default(uuid()) @db.Uuid
+  orderId    String   @unique @db.Uuid @map("order_id")
+  method     String   @db.VarChar(20)
+  amount     Float
+  gatewayRef String?  @db.VarChar(100) @map("gateway_ref")
+  verified   Boolean  @default(false)
+  settled    Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at")
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("transactions")
+}
+

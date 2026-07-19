@@ -1,0 +1,46 @@
+name: Production Deployment
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Run Tests
+        run: |
+          npm install
+          npm run test:e2e
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker Image
+        run: |
+          docker build -t nepalmart-backend:latest .
+          # In a real scenario, you would push this to a registry like Docker Hub or AWS ECR here
+
+      # Example deployment step (assuming a VPS via SSH)
+      - name: Deploy to Server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            # Pull the latest image and restart the container, passing in the secure environment variables
+            docker stop nepalmart-api || true
+            docker rm nepalmart-api || true
+            docker run -d \
+              --name nepalmart-api \
+              --restart always \
+              -p 3000:3000 \
+              -e DATABASE_URL="${{ secrets.PROD_DATABASE_URL }}" \
+              -e JWT_SECRET="${{ secrets.PROD_JWT_SECRET }}" \
+              nepalmart-backend:latest
