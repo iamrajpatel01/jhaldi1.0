@@ -13,17 +13,17 @@ export class RidersController {
     return this.ridersService.create(createRiderDto);
   }
 
-  // GET /riders/nearest?lat=27.7172&lng=85.3240&radiusKm=5
+  // GET /riders/nearest?lat=27.7172&lng=85.3240&radiusMeters=5000
   @Get('nearest')
   async getNearestRiders(
     @Query('lat') lat: string,
     @Query('lng') lng: string,
-    @Query('radiusKm') radiusKm?: string,
+    @Query('radiusMeters') radiusMeters?: string,
   ) {
     return this.ridersService.findNearestRiders(
       parseFloat(lat),
       parseFloat(lng),
-      radiusKm ? parseFloat(radiusKm) : 5,
+      radiusMeters ? parseFloat(radiusMeters) : 5000,
     );
   }
 

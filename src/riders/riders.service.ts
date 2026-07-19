@@ -43,29 +43,39 @@ export class RidersService {
     });
   }
 
-  // 2. The Spatial Dispatch Algorithm (Haversine Formula)
-  async findNearestRiders(lat: number, lng: number, radiusKm: number = 5) {
-    // We wrap the math in a subquery so we can filter by the calculated distance.
-    // Column names use the actual DB snake_case names from @map() in the schema.
-    const nearestRiders = await this.prisma.$queryRaw`
-      SELECT * FROM (
-        SELECT id, name, phone, vehicle_type, status, current_lat, current_lng,
-        (
-          6371 * acos(
-            cos(radians(${lat}::float)) *
-            cos(radians(current_lat::float)) *
-            cos(radians(current_lng::float) - radians(${lng}::float)) +
-            sin(radians(${lat}::float)) *
-            sin(radians(current_lat::float))
-          )
-        ) AS distance
-        FROM riders
-        WHERE status = 'AVAILABLE'
-          AND current_lat IS NOT NULL
-          AND current_lng IS NOT NULL
-      ) AS "RiderDistances"
-      WHERE distance <= ${radiusKm}
-      ORDER BY distance ASC
+  // 2. Spatial Dispatch Algorithm — PostGIS (matches ShopsService accuracy)
+  // radiusMeters: search radius in real meters (default 5 km = 5000 m)
+  async findNearestRiders(lat: number, lng: number, radiusMeters: number = 5000) {
+    // ST_DWithin on geography type measures in real meters, not degrees,
+    // giving true geodetic accuracy — identical to how findNearby() works for shops.
+    const nearestRiders = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        name: string;
+        phone: string;
+        vehicle_type: string;
+        status: string;
+        current_lat: number;
+        current_lng: number;
+        distanceMeters: number;
+      }>
+    >`
+      SELECT
+        id, name, phone, vehicle_type, status, current_lat, current_lng,
+        ST_Distance(
+          ST_MakePoint(current_lng, current_lat)::geography,
+          ST_MakePoint(${lng}, ${lat})::geography
+        ) AS "distanceMeters"
+      FROM riders
+      WHERE status = 'AVAILABLE'
+        AND current_lat IS NOT NULL
+        AND current_lng IS NOT NULL
+        AND ST_DWithin(
+          ST_MakePoint(current_lng, current_lat)::geography,
+          ST_MakePoint(${lng}, ${lat})::geography,
+          ${radiusMeters}
+        )
+      ORDER BY "distanceMeters" ASC
       LIMIT 5;
     `;
 
