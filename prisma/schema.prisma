@@ -83,7 +83,8 @@ model Product {
   name       String      @db.VarChar(150)
   category   String      @db.VarChar(50)
   price      Float
-  inStock    Boolean     @default(true) @map("in_stock")
+  stock      Int         @default(0) @map("stock")           // trackable quantity
+  inStock    Boolean     @default(true) @map("in_stock")     // derived display flag
   photoUrl   String?     @db.VarChar(512) @map("photo_url")
   shop       Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
   orderItems OrderItem[]

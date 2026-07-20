@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
@@ -10,35 +10,71 @@ export class OrdersService {
 
   async create(dto: CreateOrderDto) {
     return this.prisma.$transaction(async (tx) => {
-      // 1. Fetch products and shop within the transaction
+      // 1. Validate all products belong to the target shop
       const productIds = dto.items.map(item => item.productId);
       const products = await tx.product.findMany({
         where: { id: { in: productIds }, shopId: dto.shopId },
       });
 
       if (products.length !== dto.items.length) {
-        throw new BadRequestException('Invalid products or products do not match the target shop.');
+        throw new BadRequestException('One or more products are invalid or do not belong to this shop.');
       }
 
       const shop = await tx.shop.findUnique({ where: { id: dto.shopId } });
       if (!shop) throw new NotFoundException('Shop not found');
+      if (shop.status !== 'ACTIVE') throw new BadRequestException('This shop is not currently accepting orders.');
 
-      // 2. Calculate Subtotal and Fees
+      // 2. Atomic stock reservation — the critical race-condition fix.
+      // The WHERE clause includes `stock: { gte: qty }` so the UPDATE only
+      // executes if sufficient stock exists AT THE MOMENT of writing.
+      // If two requests race, the database processes them sequentially — the
+      // second one finds stock already decremented and returns P2025 (0 rows
+      // updated), which we immediately convert to a clean 409 error.
       let subtotal = 0;
-      const orderItemsData = dto.items.map(item => {
+      const orderItemsData: { productId: string; qty: number; priceAtOrder: number }[] = [];
+
+      for (const item of dto.items) {
         const product = products.find(p => p.id === item.productId)!;
+
+        // Atomic decrement: only succeeds if stock >= requested qty right now
+        const updated = await tx.product.updateMany({
+          where: {
+            id: item.productId,
+            stock: { gte: item.qty }, // 🔐 The race-condition guard
+          },
+          data: {
+            stock: { decrement: item.qty },
+            // Automatically mark out-of-stock when stock reaches 0
+            inStock: { set: true }, // will be corrected below via separate update if needed
+          },
+        });
+
+        if (updated.count === 0) {
+          // Either stock ran out or a concurrent request just took the last unit
+          throw new ConflictException(
+            `"${product.name}" does not have enough stock for your requested quantity (${item.qty}).`,
+          );
+        }
+
+        // If stock just hit zero, flip the inStock flag
+        await tx.product.updateMany({
+          where: { id: item.productId, stock: 0 },
+          data: { inStock: false },
+        });
+
         subtotal += product.price * item.qty;
-        return {
+        orderItemsData.push({
           productId: item.productId,
           qty: item.qty,
           priceAtOrder: product.price,
-        };
-      });
+        });
+      }
 
+      // 3. Calculate fees
       const commissionAmount = subtotal * shop.commissionRate;
       const deliveryFee = subtotal > 600 ? 0 : 50;
 
-      // 3. Create the order
+      // 4. Create the order — stock is already reserved above
       return tx.order.create({
         data: {
           customerId: dto.customerId,
@@ -47,7 +83,7 @@ export class OrdersService {
           subtotal,
           deliveryFee,
           commissionAmount,
-          status: OrderStatus.PLACED,  // enum kept for type safety vs string literal
+          status: OrderStatus.PLACED,
           items: {
             create: orderItemsData,
           },
@@ -58,6 +94,7 @@ export class OrdersService {
       });
     });
   }
+
 
   async updateStatus(id: string, dto: UpdateOrderStatusDto) {
     const order = await this.prisma.order.findUnique({ where: { id } });
