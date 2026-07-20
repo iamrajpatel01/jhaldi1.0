@@ -10,57 +10,44 @@ export class OrdersService {
 
   async create(dto: CreateOrderDto) {
     return this.prisma.$transaction(async (tx) => {
-      // 1. Validate all products belong to the target shop
+
+      // ── Phase 1: Read & validate everything BEFORE touching any stock ────────
+      // Fetching all products in a single query avoids N+1 and gives us a
+      // consistent snapshot of the entire cart before any writes occur.
       const productIds = dto.items.map(item => item.productId);
       const products = await tx.product.findMany({
         where: { id: { in: productIds }, shopId: dto.shopId },
       });
 
       if (products.length !== dto.items.length) {
-        throw new BadRequestException('One or more products are invalid or do not belong to this shop.');
+        throw new BadRequestException(
+          'One or more products are invalid or do not belong to this shop.',
+        );
       }
 
       const shop = await tx.shop.findUnique({ where: { id: dto.shopId } });
-      if (!shop) throw new NotFoundException('Shop not found');
-      if (shop.status !== 'ACTIVE') throw new BadRequestException('This shop is not currently accepting orders.');
+      if (!shop) throw new NotFoundException('Shop not found.');
+      if (shop.status !== 'ACTIVE') {
+        throw new BadRequestException('This shop is not currently accepting orders.');
+      }
 
-      // 2. Atomic stock reservation — the critical race-condition fix.
-      // The WHERE clause includes `stock: { gte: qty }` so the UPDATE only
-      // executes if sufficient stock exists AT THE MOMENT of writing.
-      // If two requests race, the database processes them sequentially — the
-      // second one finds stock already decremented and returns P2025 (0 rows
-      // updated), which we immediately convert to a clean 409 error.
+      // Build a Map for O(1) lookups during validation and decrement loops
+      const productMap = new Map(products.map(p => [p.id, p]));
+
+      // Validate availability for every item in the cart BEFORE writing anything.
+      // If item #5 is out of stock, we throw here — items 1-4 have not been
+      // touched yet, so the database is already clean (no rollback needed).
       let subtotal = 0;
       const orderItemsData: { productId: string; qty: number; priceAtOrder: number }[] = [];
 
       for (const item of dto.items) {
-        const product = products.find(p => p.id === item.productId)!;
+        const product = productMap.get(item.productId)!;
 
-        // Atomic decrement: only succeeds if stock >= requested qty right now
-        const updated = await tx.product.updateMany({
-          where: {
-            id: item.productId,
-            stock: { gte: item.qty }, // 🔐 The race-condition guard
-          },
-          data: {
-            stock: { decrement: item.qty },
-            // Automatically mark out-of-stock when stock reaches 0
-            inStock: { set: true }, // will be corrected below via separate update if needed
-          },
-        });
-
-        if (updated.count === 0) {
-          // Either stock ran out or a concurrent request just took the last unit
+        if (product.stock < item.qty) {
           throw new ConflictException(
-            `"${product.name}" does not have enough stock for your requested quantity (${item.qty}).`,
+            `"${product.name}" only has ${product.stock} unit(s) in stock (you requested ${item.qty}).`,
           );
         }
-
-        // If stock just hit zero, flip the inStock flag
-        await tx.product.updateMany({
-          where: { id: item.productId, stock: 0 },
-          data: { inStock: false },
-        });
 
         subtotal += product.price * item.qty;
         orderItemsData.push({
@@ -70,11 +57,44 @@ export class OrdersService {
         });
       }
 
-      // 3. Calculate fees
+      // ── Phase 2: Atomic stock decrements ────────────────────────────────────
+      // All items have passed validation. Now decrement each atomically.
+      // The `stock: { gte: item.qty }` WHERE clause is the race-condition guard —
+      // if a concurrent request already took the last unit between Phase 1 and
+      // Phase 2, updated.count === 0 and we throw before the order is created.
+      // Prisma's transaction rolls back any decrements that already ran.
+      for (const item of dto.items) {
+        const product = productMap.get(item.productId)!;
+
+        const updated = await tx.product.updateMany({
+          where: {
+            id: item.productId,
+            stock: { gte: item.qty }, // 🔐 Race-condition guard: atomic check + decrement
+          },
+          data: {
+            stock: { decrement: item.qty },
+          },
+        });
+
+        if (updated.count === 0) {
+          // A concurrent checkout took the last unit between Phase 1 and Phase 2.
+          // Prisma rolls back all previous decrements automatically.
+          throw new ConflictException(
+            `"${product.name}" just sold out. Please remove it from your cart and try again.`,
+          );
+        }
+
+        // Auto-flip inStock flag when stock reaches zero
+        await tx.product.updateMany({
+          where: { id: item.productId, stock: 0 },
+          data: { inStock: false },
+        });
+      }
+
+      // ── Phase 3: Create the order record ────────────────────────────────────
       const commissionAmount = subtotal * shop.commissionRate;
       const deliveryFee = subtotal > 600 ? 0 : 50;
 
-      // 4. Create the order — stock is already reserved above
       return tx.order.create({
         data: {
           customerId: dto.customerId,
@@ -84,14 +104,16 @@ export class OrdersService {
           deliveryFee,
           commissionAmount,
           status: OrderStatus.PLACED,
-          items: {
-            create: orderItemsData,
-          },
+          items: { create: orderItemsData },
         },
-        include: {
-          items: true,
-        },
+        include: { items: true },
       });
+
+    }, {
+      // Hard 5-second ceiling on the entire transaction.
+      // If the DB hangs (e.g., Neon cold-start), Prisma kills the connection
+      // rather than holding it open and exhausting the connection pool.
+      timeout: 5000,
     });
   }
 
