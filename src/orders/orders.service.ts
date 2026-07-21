@@ -12,15 +12,9 @@ export class OrdersService {
     try {
       return await this.prisma.$transaction(async (tx) => {
 
-      // ── Phase 1: Read, Validate & Lock ────────
-      // SELECT ... FOR UPDATE pessimistically locks these product rows at the DB level.
-      // Any other concurrent transaction trying to read/write these rows will pause
-      // and wait until this transaction completes. This guarantees 100% atomicity.
       const productIds = dto.items.map(item => item.productId);
       
-      // Lock + fetch in one step.
-      // SELECT ... FOR UPDATE acquires a row-level lock. NO other transaction can modify 
-      // or acquire a lock on these rows until this transaction commits/rolls back.
+      // SELECT ... FOR UPDATE acquires a row-level lock.
       const products = await tx.$queryRaw<any[]>`
         SELECT id, name, stock, price, in_stock as "inStock"
         FROM products
@@ -41,12 +35,7 @@ export class OrdersService {
         throw new BadRequestException('This shop is not currently accepting orders.');
       }
 
-      // Build a Map for O(1) lookups during validation and decrement loops
       const productMap = new Map(products.map(p => [p.id, p]));
-
-      // Validate availability for every item in the cart BEFORE writing anything.
-      // If item #5 is out of stock, we throw here — items 1-4 have not been
-      // touched yet, so the database is already clean (no rollback needed).
       let subtotal = 0;
       const orderItemsData: { productId: string; qty: number; priceAtOrder: number }[] = [];
 
@@ -67,12 +56,7 @@ export class OrdersService {
         });
       }
 
-      // ── Phase 2: Atomic stock decrements ────────────────────────────────────
-      // All items have passed validation. Now decrement each atomically.
-      // The `stock: { gte: item.qty }` WHERE clause is the race-condition guard —
-      // if a concurrent request already took the last unit between Phase 1 and
-      // Phase 2, updated.count === 0 and we throw before the order is created.
-      // Prisma's transaction rolls back any decrements that already ran.
+      // Decrement stock atomically
       for (const item of dto.items) {
         const product = productMap.get(item.productId)!;
 
@@ -87,8 +71,6 @@ export class OrdersService {
         });
 
         if (updated.count === 0) {
-          // A concurrent checkout took the last unit between Phase 1 and Phase 2.
-          // Prisma rolls back all previous decrements automatically.
           throw new ConflictException(
             `"${product.name}" just sold out. Please remove it from your cart and try again.`,
           );
@@ -101,7 +83,6 @@ export class OrdersService {
         });
       }
 
-      // ── Phase 3: Create the order record ────────────────────────────────────
       const commissionAmount = subtotal * shop.commissionRate;
       const deliveryFee = subtotal > 600 ? 0 : 50;
 
@@ -120,7 +101,6 @@ export class OrdersService {
       });
 
     }, {
-      // Hard 10-second ceiling on the entire transaction to prevent deadlocks from hanging.
       timeout: 10000,
     });
     } catch (error) {

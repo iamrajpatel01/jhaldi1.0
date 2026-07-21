@@ -9,14 +9,14 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
-  @Throttle({ writes: { ttl: 60000, limit: 20 } })
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
   @UseGuards(JwtAuthGuard)
   @Post()
   async create(@Body() createOrderDto: CreateOrderDto) {
     return this.ordersService.create(createOrderDto);
   }
 
-  @Throttle({ writes: { ttl: 60000, limit: 20 } })
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
   @UseGuards(JwtAuthGuard)
   @Patch(':id/status')
   async updateStatus(
