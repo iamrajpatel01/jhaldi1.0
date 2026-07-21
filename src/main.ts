@@ -9,6 +9,24 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
 
+  // Environment Variable Validation for Production
+  if (process.env.NODE_ENV === 'production') {
+    if (!process.env.R2_SECRET_ACCESS_KEY) {
+      throw new Error('R2_SECRET_ACCESS_KEY is required in production');
+    }
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('change-in-production')) {
+      throw new Error('⚠️ JWT_SECRET must be set securely in production');
+    }
+  }
+
+  // HTTPS Enforcement Middleware
+  app.use((req: any, res: any, next: any) => {
+    if (process.env.NODE_ENV === 'production' && !req.secure && req.get('x-forwarded-proto') !== 'https') {
+      return res.redirect(301, 'https://' + req.get('host') + req.url);
+    }
+    next();
+  });
+
   // Strips unknown fields and coerces query-string numbers/booleans —
   // one line that quietly prevents a whole category of bad-input bugs.
   app.useGlobalPipes(new ValidationPipe({ 
@@ -18,8 +36,12 @@ async function bootstrap() {
   }));
   app.useGlobalFilters(new GlobalExceptionFilter());
   // 1. Strict CORS Policy
+  const corsOrigins = process.env.NODE_ENV === 'production'
+    ? ['https://nepalmart.com', 'https://admin.nepalmart.com']
+    : ['https://nepalmart.com', 'https://admin.nepalmart.com', 'http://localhost:3000'];
+
   app.enableCors({
-    origin: ['https://nepalmart.com', 'https://admin.nepalmart.com', 'http://localhost:3000'],
+    origin: corsOrigins,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true,
   });
@@ -35,6 +57,9 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
-  console.log(`NepalMart backend running on http://localhost:${port}`);
+  
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`NepalMart backend running on http://localhost:${port}`);
+  }
 }
 bootstrap();

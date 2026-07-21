@@ -5,10 +5,14 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor() {
+    const secret = process.env.JWT_SECRET;
+    if (process.env.NODE_ENV === 'production' && (!secret || secret.includes('change-in-production'))) {
+      throw new Error('⚠️ JWT_SECRET must be set and cannot be the placeholder value');
+    }
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET!,
+      secretOrKey: secret || 'fallback-secret',
     });
   }
 

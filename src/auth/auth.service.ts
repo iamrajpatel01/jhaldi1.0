@@ -60,13 +60,17 @@ export class AuthService {
         });
         return { message: 'OTP sent to your email address' };
       } catch (err) {
-        console.error('Failed to send email:', err);
+        if (process.env.NODE_ENV !== 'production') {
+          console.error('Failed to send email:', err);
+        }
         throw new BadRequestException('Could not send OTP to the provided email address.');
       }
     }
 
     // Fallback: Log SMS or call SMS gateway for phone
-    console.log(`[SMS FALLBACK] Code for ${phone}: ${otpCode}`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[SMS FALLBACK] Code for ${phone}: ${otpCode}`);
+    }
     return { message: 'OTP sent via SMS' };
   }
 
