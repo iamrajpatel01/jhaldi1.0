@@ -91,8 +91,10 @@ jobs:
               --name nepalmart-api \
               --restart always \
               -p 3000:3000 \
+              -e NODE_ENV=production \
               -e DATABASE_URL="${{ secrets.PROD_DATABASE_URL }}" \
               -e JWT_SECRET="${{ secrets.PROD_JWT_SECRET }}" \
+              -e DOCS_TOKEN="${{ secrets.DOCS_TOKEN }}" \
               -e R2_ENDPOINT="${{ secrets.R2_ENDPOINT }}" \
               -e R2_ACCESS_KEY_ID="${{ secrets.R2_ACCESS_KEY_ID }}" \
               -e R2_SECRET_ACCESS_KEY="${{ secrets.R2_SECRET_ACCESS_KEY }}" \
