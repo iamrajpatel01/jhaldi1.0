@@ -81,7 +81,12 @@ jobs:
             docker stop nepalmart-api || true
             docker rm nepalmart-api || true
 
-            # 3. Run the new container
+            # 3. Apply database migrations to Production (Neon)
+            docker run --rm \
+              -e DATABASE_URL="${{ secrets.PROD_DATABASE_URL }}" \
+              nepalmart-backend:latest npx prisma migrate deploy
+
+            # 4. Run the new container
             docker run -d \
               --name nepalmart-api \
               --restart always \
