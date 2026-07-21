@@ -55,13 +55,13 @@ export class ShopsService {
         id, name, category, lat, lng,
         ST_Distance(
           ST_MakePoint(lng, lat)::geography,
-          ST_MakePoint(${lng}, ${lat})::geography
+          ST_MakePoint(${lng}::double precision, ${lat}::double precision)::geography
         ) AS "distanceMeters"
       FROM shops
       WHERE status = 'ACTIVE'
         AND ST_DWithin(
           ST_MakePoint(lng, lat)::geography,
-          ST_MakePoint(${lng}, ${lat})::geography,
+          ST_MakePoint(${lng}::double precision, ${lat}::double precision)::geography,
           ${radiusMeters}
         )
       ORDER BY "distanceMeters" ASC

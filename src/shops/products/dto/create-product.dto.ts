@@ -18,6 +18,11 @@ export class CreateProductDto {
   @Min(0)
   price: number;
 
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  stock?: number;
+
   @IsBoolean()
   @IsOptional()
   inStock?: boolean;

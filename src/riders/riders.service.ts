@@ -64,7 +64,7 @@ export class RidersService {
         id, name, phone, vehicle_type, status, current_lat, current_lng,
         ST_Distance(
           ST_MakePoint(current_lng, current_lat)::geography,
-          ST_MakePoint(${lng}, ${lat})::geography
+          ST_MakePoint(${lng}::double precision, ${lat}::double precision)::geography
         ) AS "distanceMeters"
       FROM riders
       WHERE status = 'AVAILABLE'
@@ -72,7 +72,7 @@ export class RidersService {
         AND current_lng IS NOT NULL
         AND ST_DWithin(
           ST_MakePoint(current_lng, current_lat)::geography,
-          ST_MakePoint(${lng}, ${lat})::geography,
+          ST_MakePoint(${lng}::double precision, ${lat}::double precision)::geography,
           ${radiusMeters}
         )
       ORDER BY "distanceMeters" ASC

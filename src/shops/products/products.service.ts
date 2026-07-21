@@ -23,6 +23,8 @@ export class ProductsService {
         price: dto.price,
         photoUrl: dto.photoUrl,
         shopId: dto.shopId,
+        stock: dto.stock,
+        inStock: dto.inStock,
       },
     });
   }

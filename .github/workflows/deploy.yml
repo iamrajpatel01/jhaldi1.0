@@ -53,6 +53,18 @@ jobs:
     needs: build-and-test # Requires the tests to pass first!
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Copy project files to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          source: "."
+          target: "/root/jhaldi-backend"
+
       - name: Deploy to Server via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -60,8 +72,16 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
+            cd /root/jhaldi-backend
+
+            # 1. Build the Docker image directly on the server
+            docker build -t nepalmart-backend:latest .
+
+            # 2. Stop and remove the old container if it exists
             docker stop nepalmart-api || true
             docker rm nepalmart-api || true
+
+            # 3. Run the new container
             docker run -d \
               --name nepalmart-api \
               --restart always \
