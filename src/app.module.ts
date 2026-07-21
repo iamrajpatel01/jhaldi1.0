@@ -1,5 +1,5 @@
 import * as crypto from 'crypto';
-import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
@@ -13,7 +13,6 @@ import { HealthController } from './health/health.controller';
 import { RidersModule } from './riders/riders.module';
 import { AuthModule } from './auth/auth.module';
 import { StorageModule } from './storage/storage.module';
-import { DocsAuthMiddleware } from './common/middlewares/docs-auth.middleware';
 
 @Module({
   imports: [
@@ -47,10 +46,4 @@ import { DocsAuthMiddleware } from './common/middlewares/docs-auth.middleware';
   ],
   controllers: [HealthController],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer
-      .apply(DocsAuthMiddleware)
-      .forRoutes('/api/docs');
-  }
-}
+export class AppModule {}

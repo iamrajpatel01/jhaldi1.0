@@ -4,6 +4,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
+import * as basicAuth from 'express-basic-auth';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -53,6 +54,20 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);
+
+  // Protect Swagger UI natively before it is mounted
+  if (process.env.NODE_ENV === 'production') {
+    app.use(
+      ['/api/docs', '/api/docs-json', '/api/docs-yaml'],
+      basicAuth({
+        challenge: true,
+        users: {
+          admin: process.env.DOCS_TOKEN || 'your-secret-key',
+        },
+      }),
+    );
+  }
+
   SwaggerModule.setup('api/docs', app, document);
 
   const port = process.env.PORT ?? 3000;
