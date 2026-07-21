@@ -11,7 +11,11 @@ async function bootstrap() {
 
   // Strips unknown fields and coerces query-string numbers/booleans —
   // one line that quietly prevents a whole category of bad-input bugs.
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalPipes(new ValidationPipe({ 
+    whitelist: true, 
+    forbidNonWhitelisted: true, 
+    transform: true 
+  }));
   app.useGlobalFilters(new GlobalExceptionFilter());
   // 1. Strict CORS Policy
   app.enableCors({
