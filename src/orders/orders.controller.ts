@@ -33,6 +33,12 @@ export class OrdersController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('shop/:shopId')
+  async findByShop(@Param('shopId') shopId: string) {
+    return this.ordersService.findByShop(shopId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.ordersService.findOne(id);

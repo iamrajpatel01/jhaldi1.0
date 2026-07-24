@@ -235,4 +235,12 @@ export class OrdersService {
       orderBy: { createdAt: 'desc' },
     });
   }
+
+  async findByShop(shopId: string) {
+    return this.prisma.order.findMany({
+      where: { shopId },
+      include: { items: { include: { product: true } }, customer: true, rider: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
 }

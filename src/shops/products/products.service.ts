@@ -56,9 +56,25 @@ export class ProductsService {
   }
 
   async findOne(id: string) {
-    const product = await this.prisma.product.findUnique({ where: { id } });
-    if (!product) throw new NotFoundException(`Product ${id} not found`);
+    const product = await this.prisma.product.findUnique({
+      where: { id },
+      include: { shop: true },
+    });
+    if (!product) {
+      throw new NotFoundException(`Product ${id} not found`);
+    }
     return product;
+  }
+
+  async update(id: string, data: any) {
+    try {
+      return await this.prisma.product.update({
+        where: { id },
+        data,
+      });
+    } catch (error) {
+      throw new NotFoundException(`Product with ID ${id} not found`);
+    }
   }
 
   async remove(id: string) {
