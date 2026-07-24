@@ -3,10 +3,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderStatus, Prisma } from '@prisma/client';
+import { RidersService } from '../riders/riders.service';
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ridersService: RidersService,
+  ) {}
 
   async create(dto: CreateOrderDto) {
     try {
@@ -141,9 +145,63 @@ export class OrdersService {
       data.riderId = dto.riderId;
     }
 
-    return this.prisma.order.update({
+    const updatedOrder = await this.prisma.order.update({
       where: { id },
       data,
+    });
+
+    // Auto-assign rider if transitioning to READY
+    if (dto.status === OrderStatus.READY) {
+      await this.assignRiderToOrder(id).catch((err) => {
+        // Log error but don't fail the status update
+        console.error(`Failed to assign rider for order ${id}:`, err);
+      });
+    }
+
+    return updatedOrder;
+  }
+
+  async assignRiderToOrder(orderId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { shop: true },
+      });
+
+      if (!order || order.status !== OrderStatus.READY || order.riderId) {
+        return order;
+      }
+
+      // Use shop location as pickup point
+      const nearestRiders = await this.ridersService.findNearestRiders(
+        order.shop.lat,
+        order.shop.lng,
+        5000 // 5km radius
+      );
+
+      const nearestRider = nearestRiders.length > 0 ? nearestRiders[0] : null;
+
+      if (!nearestRider) {
+        console.log(`No available rider for order ${orderId} near shop ${order.shop.name}`);
+        // Handle rider shortage notification logic here later
+        return order; // Stay READY
+      }
+
+      // Atomic assignment
+      const updatedOrder = await tx.order.update({
+        where: { id: orderId },
+        data: { 
+          riderId: nearestRider.id,
+          status: OrderStatus.RIDER_ASSIGNED 
+        },
+      });
+
+      await tx.rider.update({
+        where: { id: nearestRider.id },
+        data: { status: 'ON_DELIVERY' },
+      });
+
+      return updatedOrder;
     });
   }
 
