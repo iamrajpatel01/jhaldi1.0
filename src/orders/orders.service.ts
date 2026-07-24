@@ -179,10 +179,24 @@ export class OrdersService {
         5000 // 5km radius
       );
 
-      const nearestRider = nearestRiders.length > 0 ? nearestRiders[0] : null;
+      let lockedRiderId: string | null = null;
 
-      if (!nearestRider) {
-        console.log(`No available rider for order ${orderId} near shop ${order.shop.name}`);
+      // Iterate through the nearest riders to find one we can lock
+      for (const rider of nearestRiders) {
+        // Use SKIP LOCKED to quickly bypass riders currently being locked by other concurrent assignments
+        const locked = await tx.$queryRaw<any[]>`
+          SELECT id FROM riders 
+          WHERE id = ${rider.id}::uuid AND status = 'AVAILABLE' 
+          FOR UPDATE SKIP LOCKED
+        `;
+        if (locked.length > 0) {
+          lockedRiderId = locked[0].id;
+          break;
+        }
+      }
+
+      if (!lockedRiderId) {
+        console.warn(`[Assignment] No available rider could be locked for order ${orderId} near shop ${order.shop.name}`);
         // Handle rider shortage notification logic here later
         return order; // Stay READY
       }
@@ -191,17 +205,19 @@ export class OrdersService {
       const updatedOrder = await tx.order.update({
         where: { id: orderId },
         data: { 
-          riderId: nearestRider.id,
+          riderId: lockedRiderId,
           status: OrderStatus.RIDER_ASSIGNED 
         },
       });
 
       await tx.rider.update({
-        where: { id: nearestRider.id },
+        where: { id: lockedRiderId },
         data: { status: 'ON_DELIVERY' },
       });
 
       return updatedOrder;
+    }, {
+      timeout: 10000,
     });
   }
 
