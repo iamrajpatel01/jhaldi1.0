@@ -38,8 +38,8 @@ async function bootstrap() {
   app.useGlobalFilters(new GlobalExceptionFilter());
   // 1. Strict CORS Policy
   const corsOrigins = process.env.NODE_ENV === 'production'
-    ? ['https://nepalmart.com', 'https://admin.nepalmart.com']
-    : ['https://nepalmart.com', 'https://admin.nepalmart.com', 'http://localhost:3000'];
+    ? ['https://rajpatel.com', 'https://admin.rajpatel.com', 'https://www.rajpatel.com']
+    : ['https://rajpatel.com', 'https://admin.rajpatel.com', 'http://localhost:3000'];
 
   app.enableCors({
     origin: corsOrigins,
@@ -70,7 +70,7 @@ async function bootstrap() {
 
   SwaggerModule.setup('api/docs', app, document);
 
-  const port = process.env.PORT ?? 3000;
+  const port = process.env.PORT ?? 3001;
   await app.listen(port);
   
   if (process.env.NODE_ENV !== 'production') {
